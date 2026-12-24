@@ -69,7 +69,6 @@ body.room{background:linear-gradient(#5a1f24,#8a3b2e 60%,#4a2a1c) fixed;color:#f
  <label><span data-k="photo"></span><input type="file" id="photos" accept="image/*" multiple></label>
  <button type="button" class="alt" id="rec"></button>
  <audio id="player" controls hidden></audio>
- <label><input type="checkbox" id="anon" style="width:auto"> Send as a secret friend (they guess your name)</label>
  <button data-k="send"></button>
 </form>
 <div id="owner" hidden>
@@ -79,15 +78,17 @@ body.room{background:linear-gradient(#5a1f24,#8a3b2e 60%,#4a2a1c) fixed;color:#f
  <p>Star</p><div class="row" id="pickStar"></div>
  <p>Background</p><div class="row" id="pickBg"></div>
  <p>Ornament shape</p><div class="row" id="pickShape"></div>
- <input id="slug" placeholder="Short link name, e.g. adam" maxlength="20" autocapitalize="off">
- <button id="saveSlug" class="alt" type="button">Save short link</button>
  <button id="share" data-k="share"></button>
  <button id="code" class="alt" data-k="code"></button>
  <p>Scan to open my tree</p>
  <div id="qr" style="background:#fff;padding:12px;width:max-content;margin:auto;border-radius:12px"></div>
  <p id="senders"></p>
- <input id="hook" data-p="hook" dir="ltr">
- <button id="saveHook" class="alt" data-k="saveHook"></button>
+ <details>
+  <summary style="padding:12px;cursor:pointer;font-weight:700">Discord notifications</summary>
+  <p>Get a message when someone sends you a gift:<br>1. In your Discord channel, open Settings, then Integrations, then Webhooks.<br>2. Create a webhook and copy its URL.<br>3. Paste it below.</p>
+  <input id="hook" data-p="hook" dir="ltr">
+  <button id="saveHook" class="alt" data-k="saveHook" type="button"></button>
+ </details>
 </div>
 <button id="mine" class="alt" data-k="mine" hidden></button>
 </main>
@@ -219,16 +220,7 @@ function openGift(g){
   const o=$("open"), c=$("content");
   o.classList.remove("go"); o.hidden=false; o.scrollTop=0;
   $("box").style.setProperty("--c","#"+COLORS[g.color].toString(16).padStart(6,"0"));
-  c.textContent=L[lang].from(g.sender||"a secret friend 🤫")+"\n\n"+g.message;
-  if(own && !g.sender){
-    const i=document.createElement("input"), b=document.createElement("button"), q=document.createElement("button");
-    i.placeholder="Guess who sent it"; b.textContent="Guess"; q.textContent="Give up and reveal"; q.className="alt";
-    const tryIt=give=>rpc("guess_sender",{p_id:id,p_secret:key,p_gift:g.id,p_guess:i.value,p_give:give}).then(n=>{
-      if(n){ g.sender=n; c.firstChild.textContent=L[lang].from(n)+"\n\n"+g.message; i.remove(); b.remove(); q.remove(); }
-      else { i.value=""; i.placeholder="Not them, try again"; }
-    },fail);
-    b.onclick=()=>tryIt(false); q.onclick=()=>tryIt(true); c.append(i,b,q);
-  }
+  c.textContent=L[lang].from(g.sender)+"\n\n"+g.message;
   (g.photos||[]).forEach(p=>{const m=new Image(); m.src=p; c.appendChild(m)});
   if(g.audio){const a=new Audio(g.audio); a.controls=true; c.appendChild(a)}
   if(own){
@@ -357,12 +349,11 @@ async function start(){
   if(secret){
     $("owner").hidden=false; key=secret;
     const link=`${location.origin}${location.pathname}?t=${id}`;
-    let short=load("slug:"+id);
+    const short=null;
     const showQR=()=>{ $("qr").textContent=""; if(window.QRCode) new QRCode($("qr"),{text:short?`${location.origin}${location.pathname}?${short}`:link,width:180,height:180}); };
     showQR();
     $("share").onclick=()=>copy(short?`${location.origin}${location.pathname}?${short}`:link);
-    $("saveSlug").onclick=()=>{ const v=$("slug").value.trim().toLowerCase();
-      rpc("set_slug",{p_id:id,p_secret:secret,p_slug:v}).then(()=>{short=v;save("slug:"+id,v);showQR();toast("saved")},()=>toast("taken")); };
+    
     $("code").onclick=()=>copy(link+"#"+secret);
     $("saveHook").onclick=()=>rpc("set_hook",{p_id:id,p_secret:secret,p_url:$("hook").value.trim()}).then(()=>toast("saved"),fail);
     names=await rpc("gift_names",{p_id:id,p_secret:secret});
@@ -386,7 +377,7 @@ $("gift").onsubmit=async e=>{
     if(recorder) throw 0;
     if(voice && voice.length>800000){ toast("big"); b.disabled=false; return; }
     const photos=await Promise.all([...$("photos").files].slice(0,3).map(shrink));
-    const token=await rpc("add_gift",{p_id:id,p_sender:$("sender").value.trim(),p_message:$("text").value.trim(),p_shape:shape,p_color:color,p_photos:photos,p_audio:voice,p_anon:$("anon").checked});
+    const token=await rpc("add_gift",{p_id:id,p_sender:$("sender").value.trim(),p_message:$("text").value.trim(),p_shape:shape,p_color:color,p_photos:photos,p_audio:voice});
     $("gift").hidden=true; scene.remove(preview); preview=null; toast("sent"); save("mine:"+id, JSON.stringify([...JSON.parse(load("mine:"+id)||"[]"), token]));
     scrollTo({top:0,behavior:"smooth"}); await refresh();
   }catch{ fail(); b.disabled=false; }
